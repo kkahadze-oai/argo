@@ -7,6 +7,7 @@ const scriptAndFormat = require(path.join(assertions, 'target_script_and_format.
 const referenceForm = require(path.join(assertions, 'normalized_reference_form.js'));
 const tokenCoverage = require(path.join(assertions, 'expected_token_coverage.js'));
 const strictMingrelian = require(path.join(assertions, 'strict_mingrelian_reference_required.js'));
+const semanticLexicalEligible = require(path.join(assertions, 'semantic_lexical_acceptance_eligible.js'));
 const qualityScore = require(path.join(scoring, 'mingrelian_translation_quality.js'));
 
 function context(vars) {
@@ -84,6 +85,22 @@ assert.equal(
   strictMingrelian('', context({ target_language: 'english', confidence: 'high' })).score,
   0,
 );
+assert.equal(
+  semanticLexicalEligible('', context({ row_type: 'lexical', target_language: 'english' })).score,
+  1,
+);
+assert.equal(
+  semanticLexicalEligible('', context({ row_type: 'image_lexical', target_language: 'georgian' })).score,
+  1,
+);
+assert.equal(
+  semanticLexicalEligible('', context({ row_type: 'lexical', target_language: 'mingrelian' })).score,
+  0,
+);
+assert.equal(
+  semanticLexicalEligible('', context({ row_type: 'sentence', target_language: 'english' })).score,
+  0,
+);
 
 assert.equal(
   qualityScore({
@@ -118,6 +135,33 @@ assert.equal(
     strict_mingrelian_reference_required: 1,
   }).score,
   0.95,
+);
+assert.equal(
+  qualityScore({
+    translation_quality: 0.8,
+    target_script_and_format: 1,
+    reference_form_diagnostic: 0,
+    semantic_lexical_acceptance_eligible: 1,
+  }).pass,
+  true,
+);
+assert.equal(
+  qualityScore({
+    translation_quality: 0.74,
+    target_script_and_format: 1,
+    reference_form_diagnostic: 0,
+    semantic_lexical_acceptance_eligible: 1,
+  }).pass,
+  false,
+);
+assert.equal(
+  qualityScore({
+    translation_quality: 0.8,
+    target_script_and_format: 1,
+    reference_form_diagnostic: 0,
+    semantic_lexical_acceptance_eligible: 0,
+  }).pass,
+  false,
 );
 
 console.log('mingrelian quality assertions: ok');

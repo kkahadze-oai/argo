@@ -35,7 +35,9 @@ Each translator output is graded two ways in the same run:
   target tokens, tolerant of word order, morphology separators, and a
   word-final Mingrelian vowel.
 - `translation_quality`: calibrated `gpt-5-mini` semantic score from 0 to
-  1. Full quality pass is at least 0.90.
+  1. Sentences and Mingrelian-target rows require at least 0.90. Standalone
+  lexical rows with an English or Georgian target accept semantically valid
+  dictionary equivalents from 0.75 while retaining exact-reference diagnostics.
 
 Script/format and normalized reference checks are diagnostics and gates. The
 continuous quality score remains the main optimization metric; token coverage
