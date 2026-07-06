@@ -17,6 +17,7 @@ from src.logger import (
     log_translation_result,
     log_stage_timing,
 )
+from src.dictionary_store import get_dictionary_store, typed_lexical_retrieval_enabled
 from src.translator.data import _master_lexicon_enabled
 from src.translator.extraction import extract_translation
 from src.translator.lookup import (
@@ -62,18 +63,27 @@ def translate(
     stage_start = time.time()
     exact_candidates = collect_exact_match_candidates(input_text, source_lang, target_lang)
     exact_match = None
+    typed_lexical_enabled = typed_lexical_retrieval_enabled()
+    candidate_requires_arbitration = any(
+        bool(candidate.get("requires_arbitration"))
+        for candidate in exact_candidates
+    )
+    alias_candidate_count = sum(
+        bool(candidate.get("alias_relation"))
+        for candidate in exact_candidates
+    )
 
-    if len(exact_candidates) == 1:
+    if len(exact_candidates) == 1 and not candidate_requires_arbitration:
         exact_match = exact_candidates[0]["target_text"]
         instant_lookup_method = "exact_lexicon"
-    elif len(exact_candidates) > 1:
+    elif exact_candidates:
         exact_candidates_block = _format_exact_candidate_block(
             input_text=input_text,
             source_lang=source_lang,
             target_lang=target_lang,
             candidates=exact_candidates,
         )
-        skip_word_lookups = True
+        skip_word_lookups = len(exact_candidates) > 1
 
     if exact_match is None and not exact_candidates_block:
         exact_match = check_exact_match_with_google_translate(input_text, source_lang, target_lang)
@@ -106,6 +116,9 @@ def translate(
                 'exact_candidate_count': len(exact_candidates),
                 'master_lexicon_enabled': master_lexicon_enabled,
                 'grammar_policy': resolved_grammar_policy,
+                'typed_lexical_retrieval_enabled': typed_lexical_enabled,
+                'lexical_alias_candidate_count': alias_candidate_count,
+                'dirty_candidate_arbitration': candidate_requires_arbitration,
             },
         }
 
@@ -188,6 +201,9 @@ def translate(
         'used_exact_candidate_shortlist': bool(exact_candidates_block),
         'skip_word_lookups': skip_word_lookups,
         'master_lexicon_enabled': master_lexicon_enabled,
+        'typed_lexical_retrieval_enabled': typed_lexical_enabled,
+        'lexical_alias_candidate_count': alias_candidate_count,
+        'dirty_candidate_arbitration': candidate_requires_arbitration,
     }
     log_stage_timing(logger, "Prompt Construction (with dictionary searches)", time.time() - stage_start)
     log_prompt(logger, prompt, source_lang, target_lang)

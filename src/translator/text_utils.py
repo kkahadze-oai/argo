@@ -89,8 +89,25 @@ def _choose_kk_bridge_gloss(russian: str, georgian: str, target_lang: Optional[s
     Russian glosses bridge to English more reliably than Georgian glosses in the
     current pipeline, so prefer Russian when producing English.
     """
-    russian_primary, _ = _split_figurative_gloss(russian, "ru")
-    georgian_primary, _ = _split_figurative_gloss(georgian, "ka")
+    from src.dictionary_store import (
+        split_kk_gloss_senses,
+        typed_lexical_retrieval_enabled,
+    )
+
+    if typed_lexical_retrieval_enabled():
+        russian_senses = split_kk_gloss_senses(russian, "ru")
+        georgian_senses = split_kk_gloss_senses(georgian, "ka")
+        russian_primary = next(
+            (sense for sense, figurative in russian_senses if not figurative),
+            "",
+        )
+        georgian_primary = next(
+            (sense for sense, figurative in georgian_senses if not figurative),
+            "",
+        )
+    else:
+        russian_primary, _ = _split_figurative_gloss(russian, "ru")
+        georgian_primary, _ = _split_figurative_gloss(georgian, "ka")
 
     if target_lang == "english":
         if russian_primary:
