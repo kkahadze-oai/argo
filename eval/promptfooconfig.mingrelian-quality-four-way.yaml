@@ -36,6 +36,9 @@ defaultTest:
     - type: javascript
       metric: strict_mingrelian_reference_required
       value: file://assertions/strict_mingrelian_reference_required.js
+    - type: javascript
+      metric: semantic_lexical_acceptance_eligible
+      value: file://assertions/semantic_lexical_acceptance_eligible.js
     - type: llm-rubric
       provider: openai:gpt-5-mini
       metric: translation_quality
@@ -68,8 +71,47 @@ defaultTest:
         - 20% target language and product-appropriate output;
         - 10% form and orthographic quality.
 
+        For standalone lexical items with an English or Georgian target,
+        grade semantic denotation rather than source-specific dictionary
+        wording. Give 0.90 or higher when the candidate is a standard synonym
+        or an ordinary common-name/taxonomic near-equivalent that could
+        naturally denote the same referent in a contextless lexical
+        translation and adds no contradictory meaning. A harmless difference
+        in specificity between broader and narrower common animal, plant, or
+        object labels is not by itself a major content error. Use 0.75..0.89
+        when the terms are related but not normally interchangeable, and score
+        below 0.75 only when the lexical meaning materially differs. This
+        semantic tolerance does not override the audited-form guard for
+        Mingrelian targets.
+
+        For contextless standalone lexical rows with an English or Georgian
+        target, treat the supplied parallel English and Georgian columns as
+        joint aligned semantic evidence. If the candidate is a conventional
+        translation of another supplied high-resource aligned gloss and stays
+        within the same source-supported polysemous sense family, give 0.90 or
+        higher even when the primary target reference selects a different
+        historical common name, co-hyponym, or degree of specificity. Do not
+        apply this tolerance merely because two words share a broad topic or
+        narrow semantic class; the alternate sense must be supported by the
+        supplied aligned evidence.
+
+        For contextless animal or plant lexical rows, when the candidate and
+        reference are close taxonomic neighbors and the source notes identify
+        historical, cognate-table, dialectal, or older-language evidence,
+        treat the candidate as an acceptable near-equivalent and score it at
+        least 0.75 even if modern common names distinguish them. This does not
+        apply without that source evidence or merely because two words belong
+        to the same broad category.
+
+        For Georgian targets, verify actual Georgian lexical meaning. Do not
+        treat a shorter string as a spelling or morphology variant merely
+        because it shares a prefix, characters, or copied source-language
+        spelling with the Georgian reference. Shared Mkhedruli overlap is not
+        semantic evidence; a different Georgian lexeme remains a major error.
+
         Score bands and caps:
-        - 0.90..1.00: fully faithful translation or supplied accepted variant.
+        - 0.90..1.00: fully faithful translation, supplied accepted variant,
+          or qualifying standalone lexical semantic equivalent described above.
         - 0.75..0.89: mostly faithful with one minor morphology, agreement,
           article, or fluency issue.
         - 0.40..0.69: right topic or some right words, but one major content

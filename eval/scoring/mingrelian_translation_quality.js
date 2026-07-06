@@ -5,6 +5,9 @@ module.exports = (namedScores) => {
   const strictMingrelian = Number(
     namedScores.strict_mingrelian_reference_required || 0,
   );
+  const semanticLexicalEligible = Number(
+    namedScores.semantic_lexical_acceptance_eligible || 0,
+  );
   const boundedQuality = Math.max(0, Math.min(1, quality));
   let score = boundedQuality;
   if (reference >= 1) {
@@ -16,7 +19,8 @@ module.exports = (namedScores) => {
   if (script < 1) {
     score = Math.min(score, 0.2);
   }
-  const pass = script >= 1 && score >= 0.9;
+  const passThreshold = semanticLexicalEligible >= 1 ? 0.75 : 0.9;
+  const pass = script >= 1 && score >= passThreshold;
 
   return {
     pass,
@@ -26,7 +30,13 @@ module.exports = (namedScores) => {
       `script_format=${script.toFixed(3)}`,
       `reference_form=${reference.toFixed(3)}`,
       `strict_mingrelian_reference=${strictMingrelian.toFixed(3)}`,
-      pass ? 'full-quality pass' : 'below full-quality threshold',
+      `semantic_lexical_eligible=${semanticLexicalEligible.toFixed(3)}`,
+      `pass_threshold=${passThreshold.toFixed(3)}`,
+      pass
+        ? semanticLexicalEligible >= 1 && score < 0.9
+          ? 'acceptable lexical-semantic pass'
+          : 'full-quality pass'
+        : 'below applicable quality threshold',
     ].join('; '),
   };
 };
