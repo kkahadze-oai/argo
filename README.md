@@ -239,6 +239,7 @@ Private runtime corpora are loaded from `ARGO_DATA_DIR` when set, then
 6. **harris_compact.txt** - Compact grammar reference for prompt-size experiments
 7. **master-lexicon-mkhedruli.csv** - Optional master lexicon for exact Mingrelian-English candidates
 8. **translation_overrides.tsv** - Small pair-specific exact overrides; public sample overrides may live in `fastapi_app/data/`
+9. **enwiktionary_kaikki_mingrelian_forms_not_loaded.tsv** - Optional audited explicit-form sidecar used only for source-side alias resolution
 
 ### Optimization Strategies
 
@@ -247,6 +248,8 @@ Private runtime corpora are loaded from `ARGO_DATA_DIR` when set, then
 2. **Short-Circuit for Extractive Dictionaries**: If a standalone match is found in sentence_pairs.tsv, gal.tsv, or kk.tsv, the system skips searching context_source.txt
 
 3. **Instant Lookup**: If an exact match for the full input is found in extractive dictionaries, translation is returned instantly without any LLM call
+
+4. **Typed Lexical Retrieval**: Explicit dictionary variants, see/compare references, and numbered senses are normalized conservatively before ranking. Dirty or ambiguous single candidates are sent to the LLM instead of being returned mechanically. This is enabled by default; set `ARGO_TYPED_LEXICAL_RETRIEVAL=0` as a kill switch.
 
 4. **Google Translate Bridge**: Leverages Google Translate for high-resource languages to find Mingrelian translations or intermediate translations without LLM calls
 

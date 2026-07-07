@@ -10,7 +10,11 @@ except ImportError:
     GoogleTranslator = None
 
 from src.logger import setup_logger
-from src.dictionary_store import get_dictionary_store
+from src.dictionary_store import (
+    get_dictionary_store,
+    split_kk_gloss_senses,
+    typed_lexical_retrieval_enabled,
+)
 
 from src.translator.data import (
     _load_context_source_entries,
@@ -41,19 +45,38 @@ def _collect_master_lexicon_exact_candidates(
     """Collect exact-match candidates from the master lexicon."""
     input_normalized = _normalize_lookup_value(input_text)
     candidates: list[dict[str, str]] = []
+    lookup_resolutions = ()
+    if source_lang == "mingrelian":
+        lookup_resolutions = get_dictionary_store().resolve_low_resource_forms(input_text)
+    resolution_by_form = {
+        _normalize_lookup_value(resolution.form): resolution
+        for resolution in lookup_resolutions
+    }
+    lookup_values = set(resolution_by_form) or {input_normalized}
 
     for headword, headword_raw, translation in _load_master_lexicon_rows():
-
         matched_fields: list[str] = []
-        if headword and _normalize_lookup_value(headword) == input_normalized:
+        headword_key = _normalize_lookup_value(headword)
+        headword_raw_key = _normalize_lookup_value(headword_raw)
+        if headword and headword_key in lookup_values:
             matched_fields.append("headword")
-        if headword_raw and _normalize_lookup_value(headword_raw) == input_normalized:
+        if headword_raw and headword_raw_key in lookup_values:
             matched_fields.append("headword_raw")
         if translation and _normalize_lookup_value(translation) == input_normalized:
             matched_fields.append("translation")
 
         if not matched_fields:
             continue
+
+        alias_resolution = resolution_by_form.get(headword_key)
+        if alias_resolution is None:
+            alias_resolution = resolution_by_form.get(headword_raw_key)
+        alias_relation = (
+            alias_resolution.relation_type
+            if alias_resolution
+            and alias_resolution.relation_type != "exact_surface"
+            else ""
+        )
 
         if source_lang == "mingrelian" and target_lang == "english" and any(
             field in {"headword", "headword_raw"} for field in matched_fields
@@ -66,6 +89,11 @@ def _collect_master_lexicon_exact_candidates(
                     "headword_raw": headword_raw,
                     "translation": translation,
                     "matched_on": ", ".join(field for field in matched_fields if field in {"headword", "headword_raw"}),
+                    "alias_relation": alias_relation,
+                    "alias_source_id": (
+                        alias_resolution.source_id if alias_relation else ""
+                    ),
+                    "requires_arbitration": bool(alias_relation),
                 }
             )
         elif source_lang == "english" and target_lang == "mingrelian" and "translation" in matched_fields:
@@ -133,28 +161,61 @@ def _collect_simple_exact_match_candidates(
 
     # kk.tsv (Mingrelian ↔ Georgian)
     if source_lang == "mingrelian" and target_lang == "georgian":
+        source_alias = next(
+            (
+                resolution
+                for resolution in store.resolve_low_resource_forms(input_text)
+                if resolution.relation_type != "exact_surface"
+            ),
+            None,
+        )
         for row in store.exact_kk_mingrelian(input_text):
-            georgian_primary, _ = _split_figurative_gloss(row.georgian, "ka")
-            candidates.append(
-                {
-                    "source_name": "kk.tsv",
-                    "target_text": georgian_primary or row.georgian,
-                    "headword": row.mingrelian,
-                    "translation": georgian_primary or row.georgian,
-                    "matched_on": "mingrelian",
-                }
-            )
+            if store.typed_lexical_retrieval:
+                senses = split_kk_gloss_senses(row.georgian, "ka")
+            else:
+                georgian_primary, _ = _split_figurative_gloss(row.georgian, "ka")
+                senses = ((georgian_primary or row.georgian, False),)
+            for sense_rank, (target_text, figurative) in enumerate(senses, start=1):
+                if not target_text:
+                    continue
+                candidates.append(
+                    {
+                        "source_name": "kk.tsv",
+                        "target_text": target_text,
+                        "headword": row.mingrelian,
+                        "translation": target_text,
+                        "matched_on": "mingrelian",
+                        "alias_relation": (
+                            source_alias.relation_type if source_alias else ""
+                        ),
+                        "alias_source_id": (
+                            source_alias.source_id if source_alias else ""
+                        ),
+                        "sense_rank": sense_rank,
+                        "figurative": figurative,
+                        "requires_arbitration": (
+                            store.typed_lexical_retrieval
+                            and (len(senses) > 1 or figurative)
+                        ),
+                    }
+                )
     elif source_lang == "georgian" and target_lang == "mingrelian":
         for row in store.exact_kk_georgian(input_text):
-            candidates.append(
-                {
-                    "source_name": "kk.tsv",
-                    "target_text": row.mingrelian,
-                    "headword": row.mingrelian,
-                    "translation": row.georgian,
-                    "matched_on": "georgian",
-                }
-            )
+            candidate_forms = store.kk_mingrelian_candidate_forms(row)
+            for target_text in candidate_forms:
+                candidates.append(
+                    {
+                        "source_name": "kk.tsv",
+                        "target_text": target_text,
+                        "headword": target_text,
+                        "translation": row.georgian,
+                        "matched_on": "georgian",
+                        "requires_arbitration": (
+                            store.kk_entry_requires_arbitration(row)
+                            or len(candidate_forms) > 1
+                        ),
+                    }
+                )
 
     return candidates
 
@@ -165,6 +226,8 @@ def collect_exact_match_candidates(
     target_lang: str,
 ) -> list[dict[str, str]]:
     """Collect and deduplicate exact-match candidates across supported lexicon sources."""
+    input_normalized = _normalize_lookup_value(input_text)
+    typed_lexical = typed_lexical_retrieval_enabled()
     combined = _collect_simple_exact_match_candidates(input_text, source_lang, target_lang)
     combined.extend(_collect_master_lexicon_exact_candidates(input_text, source_lang, target_lang))
 
@@ -196,9 +259,37 @@ def collect_exact_match_candidates(
                     existing_matches.append(match_part)
             existing["matched_on"] = ", ".join(existing_matches)
 
-        for field in ("headword", "headword_raw", "translation"):
+        if typed_lexical:
+            # A clean direct source establishes this target even when another
+            # source reaches the same target through notation or an alias.
+            existing["requires_arbitration"] = bool(
+                existing.get("requires_arbitration")
+                and candidate.get("requires_arbitration")
+            )
+        else:
+            existing["requires_arbitration"] = bool(
+                existing.get("requires_arbitration")
+                or candidate.get("requires_arbitration")
+            )
+
+        for field in (
+            "headword",
+            "headword_raw",
+            "translation",
+            "alias_relation",
+            "alias_source_id",
+        ):
             if not existing.get(field) and candidate.get(field):
                 existing[field] = candidate[field]
+
+    if typed_lexical and len(deduped) > 1:
+        deduped.sort(
+            key=lambda candidate: (
+                _normalize_lookup_value(candidate.get("target_text", ""))
+                == input_normalized,
+                bool(candidate.get("requires_arbitration")),
+            )
+        )
 
     return deduped
 
